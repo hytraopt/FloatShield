@@ -1,22 +1,48 @@
 {
   "manifest_version": 3,
-  "name": "FloatShield - Ad & Tracker Blocker",
-  "version": "2.0",
-  "description": "Advanced Floating Shield for Aggressive Ad-Blocking, Anti-AdBlock Bypass, and Privacy Protection.",
+  "name": "FloatShield",
+  "version": "3.1.0",
+  "description": "Strict website-wide ad and tracker blocker with YouTube ad protection and a live per-site floating counter.",
   "permissions": [
-    "activeTab",
-    "scripting",
-    "storage"
+    "storage",
+    "tabs",
+    "webNavigation",
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback"
   ],
   "host_permissions": [
     "<all_urls>"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "FloatShield V3.1.0",
+    "default_popup": "popup.html"
+  },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
-      "css": ["floating.css"],
-      "run_at": "document_start"
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "floating.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
     }
-  ]
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "floatshield_strict_rules",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  }
 }
