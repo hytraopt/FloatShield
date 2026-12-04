@@ -36,10 +36,12 @@
     "button.ytp-skip-ad-button",
     "button.ytp-ad-skip-button-modern",
     ".ytp-ad-skip-button",
-    ".ytp-ad-skip-button-modern"
+    ".ytp-ad-skip-button-modern",
+    ".ytp-ad-skip-button-container button"
   ];
 
   const hiddenElements = new WeakSet();
+  const countedAdVideos = new WeakSet();
   let pendingCosmeticHidden = 0;
   let flushCosmeticTimer = null;
   let scanScheduled = false;
@@ -111,7 +113,6 @@
       return false;
     }
 
-    // Never hide core YouTube video player containers or main watch/browse wrappers
     if (
       el.id === "movie_player" ||
       el.id === "player" ||
@@ -153,13 +154,16 @@
       const batch = pendingCosmeticHidden;
       pendingCosmeticHidden = 0;
       if (batch > 0) {
-        safeSendMessage({
-          type: "FLOATSHIELD_COSMETIC_HIDDEN",
-          hostname: normalizeHost(window.location.hostname),
-          count: batch
-        });
+        safeSendMessage(
+          {
+            type: "FLOATSHIELD_COSMETIC_HIDDEN",
+            hostname: normalizeHost(window.location.hostname),
+            count: batch
+          },
+          applyPayloadUpdate
+        );
       }
-    }, 500);
+    }, 250);
   }
 
   function hideElementSafely(el) {
@@ -169,6 +173,63 @@
     el.style.setProperty("visibility", "hidden", "important");
     el.setAttribute("data-floatshield-hidden", "1");
     return true;
+  }
+
+  function handleYoutubePlayerAds() {
+    if (!isYoutubePage()) return;
+
+    const player = document.querySelector("#movie_player, .html5-video-player");
+    const video = document.querySelector("video.html5-main-video, video");
+    const isAdShowing =
+      Boolean(player && player.classList && player.classList.contains("ad-showing")) ||
+      Boolean(document.querySelector(".ytp-ad-player-overlay, .ytp-ad-skip-button-container"));
+
+    const now = Date.now();
+
+    if (isAdShowing) {
+      for (const btnSelector of YOUTUBE_SKIP_BUTTON_SELECTORS) {
+        const btn = document.querySelector(btnSelector);
+        if (btn instanceof HTMLElement && btn.offsetParent !== null && now - lastSkipTimestamp > 900) {
+          lastSkipTimestamp = now;
+          btn.click();
+          safeSendMessage(
+            {
+              type: "FLOATSHIELD_YOUTUBE_AD_SKIPPED",
+              hostname: normalizeHost(window.location.hostname),
+              count: 1
+            },
+            applyPayloadUpdate
+          );
+          return;
+        }
+      }
+
+      if (video instanceof HTMLVideoElement) {
+        video.muted = true;
+        if (!countedAdVideos.has(video) && now - lastSkipTimestamp > 1500) {
+          countedAdVideos.add(video);
+          lastSkipTimestamp = now;
+          safeSendMessage(
+            {
+              type: "FLOATSHIELD_YOUTUBE_AD_SKIPPED",
+              hostname: normalizeHost(window.location.hostname),
+              count: 1
+            },
+            applyPayloadUpdate
+          );
+        }
+        if (Number.isFinite(video.duration) && video.duration > 0) {
+          try {
+            video.playbackRate = 16;
+            video.currentTime = Math.max(video.currentTime, video.duration - 0.1);
+          } catch (_err) {
+            // Ignore seek restrictions on protected streams
+          }
+        }
+      }
+    } else if (video instanceof HTMLVideoElement && video.playbackRate > 2) {
+      video.playbackRate = 1;
+    }
   }
 
   function scanAndBlockAds() {
@@ -202,23 +263,7 @@
           }
         }
       }
-
-      const now = Date.now();
-      if (now - lastSkipTimestamp > 1200) {
-        for (const btnSelector of YOUTUBE_SKIP_BUTTON_SELECTORS) {
-          const btn = document.querySelector(btnSelector);
-          if (btn instanceof HTMLElement && btn.offsetParent !== null) {
-            lastSkipTimestamp = now;
-            btn.click();
-            safeSendMessage({
-              type: "FLOATSHIELD_YOUTUBE_AD_SKIPPED",
-              hostname: normalizeHost(window.location.hostname),
-              count: 1
-            });
-            break;
-          }
-        }
-      }
+      handleYoutubePlayerAds();
     }
 
     if (newlyHidden > 0) {
@@ -235,17 +280,40 @@
     });
   }
 
+  function applyPayloadUpdate(resp) {
+    if (!resp || !resp.ok || !resp.payload) return;
+    currentStats = {
+      ...currentStats,
+      ...resp.payload,
+      windowState: {
+        ...currentStats.windowState,
+        ...(resp.payload.windowState || {})
+      }
+    };
+    renderFloatingWindow();
+  }
+
   function renderFloatingWindow() {
     if (!uiRefs.host) return;
     const activeHost = normalizeHost(window.location.hostname) || currentStats.hostname || "unknown";
     const ytActive = isYoutubePage();
 
+    const displayedSiteAds =
+      (Number(currentStats.currentSiteAdsBlocked) || 0) +
+      (Number(currentStats.currentSiteCosmeticHidden) || 0) +
+      (Number(currentStats.currentSiteYoutubeSkipped) || 0);
+
+    const displayedTotalAds =
+      (Number(currentStats.totalAdsBlocked) || 0) +
+      (Number(currentStats.totalCosmeticHidden) || 0) +
+      (Number(currentStats.totalYoutubeSkipped) || 0);
+
     if (uiRefs.hostnameEl) uiRefs.hostnameEl.textContent = activeHost;
-    if (uiRefs.siteAdsEl) uiRefs.siteAdsEl.textContent = formatCount(currentStats.currentSiteAdsBlocked);
+    if (uiRefs.siteAdsEl) uiRefs.siteAdsEl.textContent = formatCount(displayedSiteAds);
     if (uiRefs.siteTrackersEl) {
       uiRefs.siteTrackersEl.textContent = formatCount(currentStats.currentSiteTrackersBlocked);
     }
-    if (uiRefs.totalAdsEl) uiRefs.totalAdsEl.textContent = formatCount(currentStats.totalAdsBlocked);
+    if (uiRefs.totalAdsEl) uiRefs.totalAdsEl.textContent = formatCount(displayedTotalAds);
     if (uiRefs.totalTrackersEl) {
       uiRefs.totalTrackersEl.textContent = formatCount(currentStats.totalTrackersBlocked);
     }
@@ -552,7 +620,7 @@
         }
       });
     } catch (_err) {
-      // Extension context may be invalidated during reload/update
+      // Ignore if context is invalidated
     }
   }
 
@@ -562,35 +630,14 @@
         type: "FLOATSHIELD_GET_STATS",
         hostname: normalizeHost(window.location.hostname)
       },
-      (resp) => {
-        if (resp && resp.ok && resp.payload) {
-          currentStats = {
-            ...currentStats,
-            ...resp.payload,
-            windowState: {
-              ...currentStats.windowState,
-              ...(resp.payload.windowState || {})
-            }
-          };
-          applySavedPosition();
-          renderFloatingWindow();
-        }
-      }
+      applyPayloadUpdate
     );
   }
 
   chrome.runtime.onMessage.addListener((msg) => {
     if (!msg || typeof msg.type !== "string") return;
     if (msg.type === "FLOATSHIELD_STATS_UPDATE" && msg.payload) {
-      currentStats = {
-        ...currentStats,
-        ...msg.payload,
-        windowState: {
-          ...currentStats.windowState,
-          ...(msg.payload.windowState || {})
-        }
-      };
-      renderFloatingWindow();
+      applyPayloadUpdate({ ok: true, payload: msg.payload });
     }
   });
 
