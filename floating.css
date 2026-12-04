@@ -1,119 +1,25 @@
-/* Widget Main Container */
-#floatshield-pro-widget {
-    position: fixed;
-    bottom: 25px;
-    right: 25px;
-    width: 260px;
-    background: rgba(15, 23, 42, 0.85); /* Semi-transparent dark */
-    backdrop-filter: blur(12px); /* Glass effect */
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 16px;
-    padding: 16px;
-    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    z-index: 2147483647; /* Hamesha top par */
-    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    color: #ffffff;
-    transition: all 0.3s ease-in-out;
-    animation: slideUpIn 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes slideUpIn {
-    0% { transform: translateY(50px); opacity: 0; }
-    100% { transform: translateY(0); opacity: 1; }
-}
-
-/* Header Section */
-#floatshield-pro-widget .fs-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    padding-bottom: 8px;
-}
-
-#floatshield-pro-widget .fs-title {
-    font-size: 14px;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    letter-spacing: 0.5px;
-    background: linear-gradient(90deg, #3b82f6, #10b981);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-}
-
-/* Close Button */
-#floatshield-pro-widget .fs-close-btn {
-    background: rgba(239, 68, 68, 0.15);
-    color: #ef4444;
-    border: 1px solid rgba(239, 68, 68, 0.3);
-    border-radius: 50%;
-    width: 24px;
-    height: 24px;
-    cursor: pointer;
-    font-size: 12px;
-    font-weight: bold;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: 0.2s;
-}
-
-#floatshield-pro-widget .fs-close-btn:hover {
-    background: #ef4444;
-    color: white;
-}
-
-/* Big Counter */
-#floatshield-pro-widget .fs-stats {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 10px 0;
-}
-
-#floatshield-pro-widget .fs-count {
-    font-size: 38px;
-    font-weight: 900;
-    color: #10b981; /* Neon Green */
-    line-height: 1;
-    text-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
-}
-
-#floatshield-pro-widget .fs-label {
-    font-size: 11px;
-    color: #94a3b8;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    margin-top: 4px;
-}
-
-/* Log Box with Custom Scrollbar */
-#floatshield-pro-widget .fs-logs {
-    font-size: 11px;
-    color: #cbd5e1;
-    background: rgba(0, 0, 0, 0.3);
-    padding: 8px;
-    border-radius: 8px;
-    height: 60px;
-    overflow-y: auto;
-    border: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-#floatshield-pro-widget .fs-logs::-webkit-scrollbar { width: 4px; }
-#floatshield-pro-widget .fs-logs::-webkit-scrollbar-track { background: transparent; }
-#floatshield-pro-widget .fs-logs::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 4px; }
-
-.fs-log-item {
-    padding: 3px 0;
-    border-bottom: 1px solid rgba(255,255,255,0.05);
-    display: flex;
-    justify-content: space-between;
-}
-.fs-log-item:last-child { border-bottom: none; }
-.fs-log-tag { color: #f87171; font-weight: 600; }
+#floatshield-root{all:initial;position:fixed;right:18px;bottom:18px;z-index:2147483647;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#eef7ff}
+#floatshield-root *{box-sizing:border-box}
+#floatshield-root .fs-window{width:248px;padding:13px;border:1px solid rgba(92,226,178,.38);border-radius:17px;background:rgba(8,16,30,.96);color:#eef7ff;box-shadow:0 14px 45px rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.06);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);transition:opacity .18s,transform .18s}
+#floatshield-root .fs-window[hidden]{display:none!important}
+#floatshield-root .fs-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.09)}
+#floatshield-root .fs-brand{display:flex;align-items:center;gap:8px}
+#floatshield-root .fs-brand img{width:30px;height:30px}
+#floatshield-root .fs-brand b{display:block;font-size:13px;letter-spacing:.1px;color:#f5fbff}
+#floatshield-root .fs-brand small{display:block;font-size:9px;margin-top:2px;color:#91a5bc}
+#floatshield-root .fs-actions{display:flex;gap:5px}
+#floatshield-root .fs-actions button{width:23px;height:23px;border:1px solid #29394c;border-radius:7px;background:#142136;color:#c9d8e8;font-size:16px;line-height:1;cursor:pointer}
+#floatshield-root .fs-actions .fs-close{color:#ff8d9a}
+#floatshield-root .fs-active{display:flex;align-items:center;gap:6px;margin-top:11px;font-size:8px;letter-spacing:1px;font-weight:800;color:#66e5b5}
+#floatshield-root .fs-active i{width:6px;height:6px;border-radius:50%;background:#39d99f;box-shadow:0 0 8px #39d99f}
+#floatshield-root .fs-main-stat{display:flex;flex-direction:column;align-items:center;padding:12px 0 10px}
+#floatshield-root .fs-main-stat strong{font-size:37px;line-height:1.1;letter-spacing:-1px;font-weight:850;color:#5be2b2;text-shadow:0 0 18px rgba(91,226,178,.2)}
+#floatshield-root .fs-main-stat span{font-size:9px;color:#91a5bc;margin-top:4px}
+#floatshield-root .fs-mini-stats{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#floatshield-root .fs-mini-stats div{padding:9px;border:1px solid #243348;border-radius:10px;background:#101b2c}
+#floatshield-root .fs-mini-stats b{display:block;font-size:14px;color:#f2f8ff}
+#floatshield-root .fs-mini-stats span{display:block;font-size:8px;color:#8ea3bb;margin-top:3px}
+#floatshield-root .fs-foot{font-size:8px;line-height:1.4;color:#758ba4;margin-top:10px}
+#floatshield-root .fs-bubble{display:none;align-items:center;gap:6px;border:1px solid rgba(92,226,178,.45);border-radius:24px;padding:7px 11px;background:#0b1728;color:#eaf6ff;box-shadow:0 8px 28px rgba(0,0,0,.35);cursor:pointer}
+#floatshield-root .fs-bubble img{width:23px;height:23px}
+#floatshield-root .fs-bubble-count{font-size:11px;font-weight:800;color:#5be2b2;max-width:80px;overflow:hidden}
