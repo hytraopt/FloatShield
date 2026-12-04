@@ -1,25 +1,7 @@
-#floatshield-root{all:initial;position:fixed;right:18px;bottom:18px;z-index:2147483647;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#eef7ff}
-#floatshield-root *{box-sizing:border-box}
-#floatshield-root .fs-window{width:248px;padding:13px;border:1px solid rgba(92,226,178,.38);border-radius:17px;background:rgba(8,16,30,.96);color:#eef7ff;box-shadow:0 14px 45px rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.06);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);transition:opacity .18s,transform .18s}
-#floatshield-root .fs-window[hidden]{display:none!important}
-#floatshield-root .fs-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.09)}
-#floatshield-root .fs-brand{display:flex;align-items:center;gap:8px}
-#floatshield-root .fs-brand img{width:30px;height:30px}
-#floatshield-root .fs-brand b{display:block;font-size:13px;letter-spacing:.1px;color:#f5fbff}
-#floatshield-root .fs-brand small{display:block;font-size:9px;margin-top:2px;color:#91a5bc}
-#floatshield-root .fs-actions{display:flex;gap:5px}
-#floatshield-root .fs-actions button{width:23px;height:23px;border:1px solid #29394c;border-radius:7px;background:#142136;color:#c9d8e8;font-size:16px;line-height:1;cursor:pointer}
-#floatshield-root .fs-actions .fs-close{color:#ff8d9a}
-#floatshield-root .fs-active{display:flex;align-items:center;gap:6px;margin-top:11px;font-size:8px;letter-spacing:1px;font-weight:800;color:#66e5b5}
-#floatshield-root .fs-active i{width:6px;height:6px;border-radius:50%;background:#39d99f;box-shadow:0 0 8px #39d99f}
-#floatshield-root .fs-main-stat{display:flex;flex-direction:column;align-items:center;padding:12px 0 10px}
-#floatshield-root .fs-main-stat strong{font-size:37px;line-height:1.1;letter-spacing:-1px;font-weight:850;color:#5be2b2;text-shadow:0 0 18px rgba(91,226,178,.2)}
-#floatshield-root .fs-main-stat span{font-size:9px;color:#91a5bc;margin-top:4px}
-#floatshield-root .fs-mini-stats{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-#floatshield-root .fs-mini-stats div{padding:9px;border:1px solid #243348;border-radius:10px;background:#101b2c}
-#floatshield-root .fs-mini-stats b{display:block;font-size:14px;color:#f2f8ff}
-#floatshield-root .fs-mini-stats span{display:block;font-size:8px;color:#8ea3bb;margin-top:3px}
-#floatshield-root .fs-foot{font-size:8px;line-height:1.4;color:#758ba4;margin-top:10px}
-#floatshield-root .fs-bubble{display:none;align-items:center;gap:6px;border:1px solid rgba(92,226,178,.45);border-radius:24px;padding:7px 11px;background:#0b1728;color:#eaf6ff;box-shadow:0 8px 28px rgba(0,0,0,.35);cursor:pointer}
-#floatshield-root .fs-bubble img{width:23px;height:23px}
-#floatshield-root .fs-bubble-count{font-size:11px;font-weight:800;color:#5be2b2;max-width:80px;overflow:hidden}
+#floatshield-floating-host-v310 {
+  all: initial;
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 2147483646;
+}
