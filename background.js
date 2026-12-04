@@ -56,9 +56,38 @@ let stateCache = {
   }
 };
 
-const seenEvents = new Map();
-const MAX_SEEN_EVENTS = 5000;
+const seenNetworkRequestIds = new Map();
+const seenResourceEvents = new Map();
+const MAX_SEEN_REQUESTS = 4000;
+const MAX_SEEN_RESOURCES = 4000;
 let persistTimer = null;
+
+function pruneSeenRequests() {
+  if (seenNetworkRequestIds.size <= MAX_SEEN_REQUESTS) return;
+  const excess = seenNetworkRequestIds.size - MAX_SEEN_REQUESTS;
+  let removed = 0;
+  for (const key of seenNetworkRequestIds.keys()) {
+    seenNetworkRequestIds.delete(key);
+    removed += 1;
+    if (removed >= excess) break;
+  }
+}
+
+function isDuplicateResourceEvent(key) {
+  if (!key) return false;
+  if (seenResourceEvents.has(key)) return true;
+  seenResourceEvents.set(key, Date.now());
+  if (seenResourceEvents.size > MAX_SEEN_RESOURCES) {
+    const excess = seenResourceEvents.size - MAX_SEEN_RESOURCES;
+    let removed = 0;
+    for (const k of seenResourceEvents.keys()) {
+      seenResourceEvents.delete(k);
+      removed += 1;
+      if (removed >= excess) break;
+    }
+  }
+  return false;
+}
 
 function isProtectedPlaybackHost(hostname) {
   if (!hostname) return false;
@@ -89,22 +118,6 @@ function classifyUrl(urlStr) {
     if (host.endsWith(`.${tracker}`)) return "tracker";
   }
   return "ad";
-}
-
-function isDuplicateEvent(key) {
-  if (!key) return false;
-  if (seenEvents.has(key)) return true;
-  seenEvents.set(key, Date.now());
-  if (seenEvents.size > MAX_SEEN_EVENTS) {
-    const excess = seenEvents.size - MAX_SEEN_EVENTS;
-    let removed = 0;
-    for (const k of seenEvents.keys()) {
-      seenEvents.delete(k);
-      removed += 1;
-      if (removed >= excess) break;
-    }
-  }
-  return false;
 }
 
 function getOrCreateSiteEntry(hostname) {
@@ -201,30 +214,21 @@ async function broadcastStatsToTab(tabId, hostname) {
   });
 }
 
-async function recordBlockForHostname(hostname, category, dedupeKey, tabId) {
-  if (!hostname) return;
-  await ensureStateLoaded();
-  if (dedupeKey && isDuplicateEvent(dedupeKey)) return;
-
-  const siteEntry = getOrCreateSiteEntry(hostname);
-  if (category === "tracker") {
-    siteEntry.trackersBlocked += 1;
-    stateCache.globalStats.totalTrackersBlocked += 1;
-  } else {
-    siteEntry.adsBlocked += 1;
-    stateCache.globalStats.totalAdsBlocked += 1;
-  }
-
-  schedulePersist();
-  if (typeof tabId === "number" && tabId >= 0) {
-    await broadcastStatsToTab(tabId, hostname);
-  }
-}
-
 async function handleMatchedRule(info) {
+  await ensureStateLoaded();
+
   const request = info && info.request ? info.request : {};
-  const reqUrl = request.url || "";
+  const requestId = request.requestId;
   const ruleId = info && info.rule ? info.rule.ruleId : 0;
+
+  if (requestId !== undefined && requestId !== null) {
+    const dedupeKey = `${requestId}:${ruleId}`;
+    if (seenNetworkRequestIds.has(dedupeKey)) {
+      return;
+    }
+    seenNetworkRequestIds.set(dedupeKey, Date.now());
+    pruneSeenRequests();
+  }
 
   let pageHostname = normalizeHostname(request.initiator || request.documentUrl || "");
   if (!pageHostname && typeof request.tabId === "number" && request.tabId >= 0) {
@@ -237,13 +241,28 @@ async function handleMatchedRule(info) {
   }
 
   if (!pageHostname) return;
+
+  const reqUrl = request.url || "";
   if (isProtectedPlaybackHost(pageHostname) && isProtectedPlaybackHost(normalizeHostname(reqUrl))) {
     return;
   }
 
-  const dedupeKey = `net:${pageHostname}:${reqUrl}:${ruleId}`;
   const category = classifyUrl(reqUrl);
-  await recordBlockForHostname(pageHostname, category, dedupeKey, request.tabId);
+  const siteEntry = getOrCreateSiteEntry(pageHostname);
+
+  if (category === "tracker") {
+    siteEntry.trackersBlocked += 1;
+    stateCache.globalStats.totalTrackersBlocked += 1;
+  } else {
+    siteEntry.adsBlocked += 1;
+    stateCache.globalStats.totalAdsBlocked += 1;
+  }
+
+  schedulePersist();
+
+  if (typeof request.tabId === "number" && request.tabId >= 0) {
+    await broadcastStatsToTab(request.tabId, pageHostname);
+  }
 }
 
 async function handleContentEvent(msg, sender) {
@@ -258,7 +277,7 @@ async function handleContentEvent(msg, sender) {
   if (msg.type === "FLOATSHIELD_BLOCKED_RESOURCE") {
     const targetUrl = String(msg.url || "");
     const dedupeKey = targetUrl ? `res:${hostname}:${targetUrl}` : "";
-    if (!dedupeKey || !isDuplicateEvent(dedupeKey)) {
+    if (!dedupeKey || !isDuplicateResourceEvent(dedupeKey)) {
       const category = msg.category === "tracker" ? "tracker" : classifyUrl(targetUrl);
       if (category === "tracker") {
         siteEntry.trackersBlocked += 1;
@@ -351,7 +370,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "FLOATSHIELD_RESET_STATS") {
     (async () => {
       await ensureStateLoaded();
-      seenEvents.clear();
+      seenNetworkRequestIds.clear();
+      seenResourceEvents.clear();
       stateCache.globalStats = { ...DEFAULT_GLOBAL_STATS };
       stateCache.siteStats = {};
       await chrome.storage.local.set({
