@@ -75,7 +75,9 @@
     "button.ytp-skip-ad-button",
     "button.ytp-ad-skip-button-modern",
     ".ytp-ad-skip-button",
-    ".ytp-ad-skip-button-modern"
+    ".ytp-ad-skip-button-modern",
+    ".ytp-ad-skip-button-container button",
+    "[id^='skip-button'] button"
   ];
 
   const hiddenElements = new WeakSet();
@@ -84,6 +86,7 @@
   let flushCosmeticTimer = null;
   let scanScheduled = false;
   let lastSkipTimestamp = 0;
+  let ytFastLoopId = null;
 
   let currentStats = {
     hostname: normalizeHost(window.location.hostname),
@@ -227,7 +230,7 @@
           count: batch
         });
       }
-    }, 400);
+    }, 350);
   }
 
   function hideElementSafely(el) {
@@ -241,6 +244,66 @@
     el.style.setProperty("visibility", "hidden", "important");
     el.setAttribute("data-floatshield-hidden", "1");
     return true;
+  }
+
+  function triggerYoutubeFastSkipAndSeek() {
+    if (!isYoutubePage()) return;
+
+    const player = document.getElementById("movie_player");
+    const isAdShowing =
+      Boolean(player && player.classList && player.classList.contains("ad-showing")) ||
+      Boolean(document.querySelector(".ytp-ad-player-overlay, .ytp-ad-player-overlay-instream-info, .ytp-ad-skip-button-slot"));
+
+    if (isAdShowing) {
+      const video = document.querySelector("#movie_player video, video");
+      if (video && Number.isFinite(video.duration) && video.duration > video.currentTime + 0.25) {
+        try {
+          video.muted = true;
+          video.playbackRate = 16;
+          video.currentTime = Math.max(video.currentTime, video.duration - 0.15);
+        } catch (_err) {
+          // Ignore seek errors on protected streams
+        }
+      }
+    }
+
+    for (const btnSelector of YOUTUBE_SKIP_BUTTON_SELECTORS) {
+      let buttons = [];
+      try {
+        buttons = document.querySelectorAll(btnSelector);
+      } catch (_err) {
+        continue;
+      }
+
+      for (const btn of buttons) {
+        if (!(btn instanceof HTMLElement)) continue;
+        const style = window.getComputedStyle(btn);
+        const isVisible =
+          style.display !== "none" &&
+          style.visibility !== "hidden" &&
+          !btn.hasAttribute("disabled") &&
+          btn.getAttribute("aria-disabled") !== "true";
+
+        if (isVisible) {
+          const now = Date.now();
+          try {
+            btn.focus();
+            btn.click();
+          } catch (_err) {
+            // Ignore click error
+          }
+          if (now - lastSkipTimestamp > 700) {
+            lastSkipTimestamp = now;
+            safeSendMessage({
+              type: "FLOATSHIELD_YOUTUBE_AD_SKIPPED",
+              hostname: normalizeHost(window.location.hostname),
+              count: 1
+            });
+          }
+          return;
+        }
+      }
+    }
   }
 
   function scanAndBlockAds() {
@@ -274,23 +337,7 @@
           }
         }
       }
-
-      const now = Date.now();
-      if (now - lastSkipTimestamp > 1200) {
-        for (const btnSelector of YOUTUBE_SKIP_BUTTON_SELECTORS) {
-          const btn = document.querySelector(btnSelector);
-          if (btn instanceof HTMLElement && btn.offsetParent !== null) {
-            lastSkipTimestamp = now;
-            btn.click();
-            safeSendMessage({
-              type: "FLOATSHIELD_YOUTUBE_AD_SKIPPED",
-              hostname: normalizeHost(window.location.hostname),
-              count: 1
-            });
-            break;
-          }
-        }
-      }
+      triggerYoutubeFastSkipAndSeek();
     }
 
     if (newlyHidden > 0) {
@@ -305,6 +352,14 @@
       scanScheduled = false;
       scanAndBlockAds();
     });
+  }
+
+  function startYoutubeHighSpeedWatcher() {
+    if (!isYoutubePage() || ytFastLoopId !== null) return;
+    ytFastLoopId = window.setInterval(() => {
+      if (document.hidden) return;
+      triggerYoutubeFastSkipAndSeek();
+    }, 150);
   }
 
   function renderFloatingWindow() {
@@ -322,7 +377,7 @@
       uiRefs.totalTrackersEl.textContent = formatCount(currentStats.totalTrackersBlocked);
     }
     if (uiRefs.ytStatusEl) {
-      uiRefs.ytStatusEl.textContent = ytActive ? "ACTIVE (YT)" : "ACTIVE";
+      uiRefs.ytStatusEl.textContent = ytActive ? "ACTIVE (FAST SKIP)" : "ACTIVE";
     }
 
     const isMin = Boolean(currentStats.windowState && currentStats.windowState.minimized);
@@ -684,6 +739,7 @@
     createFloatingWindow();
     scanAndBlockAds();
     refreshStatsFromBackground();
+    startYoutubeHighSpeedWatcher();
 
     const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
