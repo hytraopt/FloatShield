@@ -13,24 +13,17 @@ const DEFAULT_GLOBAL_STATS = {
 
 const TRACKER_DOMAINS = new Set([
   "doubleclick.net",
-  "googlesyndication.com",
-  "googleadservices.com",
   "google-analytics.com",
   "googletagmanager.com",
   "googletagservices.com",
-  "adservice.google.com",
-  "pagead2.googlesyndication.com",
   "scorecardresearch.com",
   "quantserve.com",
   "criteo.com",
   "criteo.net",
-  "taboola.com",
-  "outbrain.com",
   "pubmatic.com",
   "rubiconproject.com",
   "openx.net",
   "casalemedia.com",
-  "advertising.com",
   "moatads.com",
   "adnxs.com",
   "demdex.net",
@@ -63,8 +56,8 @@ let stateCache = {
   }
 };
 
-const seenNetworkRequestIds = new Map();
-const MAX_SEEN_REQUESTS = 4000;
+const seenEvents = new Map();
+const MAX_SEEN_EVENTS = 5000;
 let persistTimer = null;
 
 function isProtectedPlaybackHost(hostname) {
@@ -88,13 +81,27 @@ function normalizeHostname(rawUrl) {
   }
 }
 
-function isTrackerUrl(urlStr, requestDomain) {
-  const targetHost = normalizeHostname(urlStr);
-  const candidates = [targetHost, (requestDomain || "").toLowerCase().replace(/^www\./, "")].filter(Boolean);
-  for (const host of candidates) {
-    if (TRACKER_DOMAINS.has(host)) return true;
-    for (const tracker of TRACKER_DOMAINS) {
-      if (host.endsWith(`.${tracker}`)) return true;
+function classifyUrl(urlStr) {
+  const host = normalizeHostname(urlStr);
+  if (!host) return "ad";
+  if (TRACKER_DOMAINS.has(host)) return "tracker";
+  for (const tracker of TRACKER_DOMAINS) {
+    if (host.endsWith(`.${tracker}`)) return "tracker";
+  }
+  return "ad";
+}
+
+function isDuplicateEvent(key) {
+  if (!key) return false;
+  if (seenEvents.has(key)) return true;
+  seenEvents.set(key, Date.now());
+  if (seenEvents.size > MAX_SEEN_EVENTS) {
+    const excess = seenEvents.size - MAX_SEEN_EVENTS;
+    let removed = 0;
+    for (const k of seenEvents.keys()) {
+      seenEvents.delete(k);
+      removed += 1;
+      if (removed >= excess) break;
     }
   }
   return false;
@@ -157,18 +164,7 @@ function schedulePersist() {
     } catch (_err) {
       // Ignore transient storage write errors
     }
-  }, 350);
-}
-
-function pruneSeenRequests() {
-  if (seenNetworkRequestIds.size <= MAX_SEEN_REQUESTS) return;
-  const excess = seenNetworkRequestIds.size - MAX_SEEN_REQUESTS;
-  let removed = 0;
-  for (const key of seenNetworkRequestIds.keys()) {
-    seenNetworkRequestIds.delete(key);
-    removed += 1;
-    if (removed >= excess) break;
-  }
+  }, 250);
 }
 
 function buildPayloadForHostname(hostname) {
@@ -205,21 +201,30 @@ async function broadcastStatsToTab(tabId, hostname) {
   });
 }
 
-async function handleMatchedRule(info) {
+async function recordBlockForHostname(hostname, category, dedupeKey, tabId) {
+  if (!hostname) return;
   await ensureStateLoaded();
+  if (dedupeKey && isDuplicateEvent(dedupeKey)) return;
 
-  const request = info && info.request ? info.request : {};
-  const requestId = request.requestId;
-  const ruleId = info && info.rule ? info.rule.ruleId : 0;
-
-  if (requestId !== undefined && requestId !== null) {
-    const dedupeKey = `${requestId}:${ruleId}`;
-    if (seenNetworkRequestIds.has(dedupeKey)) {
-      return;
-    }
-    seenNetworkRequestIds.add(dedupeKey);
-    pruneSeenRequests();
+  const siteEntry = getOrCreateSiteEntry(hostname);
+  if (category === "tracker") {
+    siteEntry.trackersBlocked += 1;
+    stateCache.globalStats.totalTrackersBlocked += 1;
+  } else {
+    siteEntry.adsBlocked += 1;
+    stateCache.globalStats.totalAdsBlocked += 1;
   }
+
+  schedulePersist();
+  if (typeof tabId === "number" && tabId >= 0) {
+    await broadcastStatsToTab(tabId, hostname);
+  }
+}
+
+async function handleMatchedRule(info) {
+  const request = info && info.request ? info.request : {};
+  const reqUrl = request.url || "";
+  const ruleId = info && info.rule ? info.rule.ruleId : 0;
 
   let pageHostname = normalizeHostname(request.initiator || request.documentUrl || "");
   if (!pageHostname && typeof request.tabId === "number" && request.tabId >= 0) {
@@ -232,39 +237,39 @@ async function handleMatchedRule(info) {
   }
 
   if (!pageHostname) return;
-
-  // Never count blocks against protected YouTube playback domains
-  if (isProtectedPlaybackHost(pageHostname) && isProtectedPlaybackHost(normalizeHostname(request.url || ""))) {
+  if (isProtectedPlaybackHost(pageHostname) && isProtectedPlaybackHost(normalizeHostname(reqUrl))) {
     return;
   }
 
-  const isTracker = isTrackerUrl(request.url || "", "");
-  const siteEntry = getOrCreateSiteEntry(pageHostname);
-
-  if (isTracker) {
-    siteEntry.trackersBlocked += 1;
-    stateCache.globalStats.totalTrackersBlocked += 1;
-  } else {
-    siteEntry.adsBlocked += 1;
-    stateCache.globalStats.totalAdsBlocked += 1;
-  }
-
-  schedulePersist();
-
-  if (typeof request.tabId === "number" && request.tabId >= 0) {
-    await broadcastStatsToTab(request.tabId, pageHostname);
-  }
+  const dedupeKey = `net:${pageHostname}:${reqUrl}:${ruleId}`;
+  const category = classifyUrl(reqUrl);
+  await recordBlockForHostname(pageHostname, category, dedupeKey, request.tabId);
 }
 
 async function handleContentEvent(msg, sender) {
   await ensureStateLoaded();
   const senderTabUrl = sender && sender.tab && sender.tab.url ? sender.tab.url : "";
+  const tabId = sender && sender.tab && typeof sender.tab.id === "number" ? sender.tab.id : -1;
   const hostname = normalizeHostname(msg.hostname || senderTabUrl);
   if (!hostname) return buildPayloadForHostname(hostname);
 
   const siteEntry = getOrCreateSiteEntry(hostname);
 
-  if (msg.type === "FLOATSHIELD_COSMETIC_HIDDEN") {
+  if (msg.type === "FLOATSHIELD_BLOCKED_RESOURCE") {
+    const targetUrl = String(msg.url || "");
+    const dedupeKey = targetUrl ? `res:${hostname}:${targetUrl}` : "";
+    if (!dedupeKey || !isDuplicateEvent(dedupeKey)) {
+      const category = msg.category === "tracker" ? "tracker" : classifyUrl(targetUrl);
+      if (category === "tracker") {
+        siteEntry.trackersBlocked += 1;
+        stateCache.globalStats.totalTrackersBlocked += 1;
+      } else {
+        siteEntry.adsBlocked += 1;
+        stateCache.globalStats.totalAdsBlocked += 1;
+      }
+      schedulePersist();
+    }
+  } else if (msg.type === "FLOATSHIELD_COSMETIC_HIDDEN") {
     const count = Math.max(0, Number(msg.count) || 0);
     if (count > 0) {
       siteEntry.cosmeticHidden += count;
@@ -279,14 +284,17 @@ async function handleContentEvent(msg, sender) {
   } else if (msg.type === "FLOATSHIELD_WINDOW_STATE") {
     stateCache.windowState = {
       minimized: Boolean(msg.minimized),
-      position: msg.position && typeof msg.position === "object" ? msg.position : stateCache.windowState.position
+      position:
+        msg.position && typeof msg.position === "object"
+          ? msg.position
+          : stateCache.windowState.position
     };
     schedulePersist();
   }
 
   const payload = buildPayloadForHostname(hostname);
-  if (sender && sender.tab && typeof sender.tab.id === "number" && sender.tab.id >= 0) {
-    await broadcastStatsToTab(sender.tab.id, hostname);
+  if (tabId >= 0) {
+    await broadcastStatsToTab(tabId, hostname);
   }
   return payload;
 }
@@ -328,6 +336,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (
+    msg.type === "FLOATSHIELD_BLOCKED_RESOURCE" ||
     msg.type === "FLOATSHIELD_COSMETIC_HIDDEN" ||
     msg.type === "FLOATSHIELD_YOUTUBE_AD_SKIPPED" ||
     msg.type === "FLOATSHIELD_WINDOW_STATE"
@@ -342,6 +351,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "FLOATSHIELD_RESET_STATS") {
     (async () => {
       await ensureStateLoaded();
+      seenEvents.clear();
       stateCache.globalStats = { ...DEFAULT_GLOBAL_STATS };
       stateCache.siteStats = {};
       await chrome.storage.local.set({
